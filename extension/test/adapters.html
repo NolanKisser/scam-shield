@@ -1,0 +1,96 @@
+<!doctype html>
+<!-- Adapter + panel tests. Open this file in any browser, or headless:
+       chrome --headless=new --dump-dom extension/test/adapters.html | grep "ALL PASS"
+     Fixtures copy the parts of each webmail page the adapters rely on. When a site changes its
+     markup, update the fixture from the real page (DevTools > Copy outerHTML) and fix the adapter. -->
+<html lang="en">
+<head><meta charset="utf-8"><title>Scam Shield adapter tests</title></head>
+<body>
+<pre id="results">running…</pre>
+
+<section id="gmail-fixture">
+  <h2 class="hP">Your account has been limited</h2>
+  <div class="adn ads" data-legacy-message-id="18c1">
+    <table><tbody><tr><td class="gF gK"><span class="qu"><span class="gD" email="paypal.alerts.team@gmail.com" name="PayPal Service">PayPal Service</span>
+      <span class="go">&lt;paypal.alerts.team@gmail.com&gt;</span></span></td></tr></tbody></table>
+    <div class="a3s aiL">We noticed unusual activity on your account. Verify your account within 24 hours.
+      <a href="https://paypal-account-review.top/login">www.paypal.com/signin</a>
+      <a href="mailto:help@paypal.com">help@paypal.com</a>
+      <a href="https://paypal-account-review.top/login">www.paypal.com/signin</a></div>
+  </div>
+</section>
+
+<section id="outlook-fixture">
+  <div role="main" id="ReadingPaneContainerId">
+    <div role="heading" aria-level="2"><span>Invoice 4471 overdue</span></div>
+    <div><button type="button"><span>Accounts Payable &lt;ap.dept.billing@outlook.com&gt;</span></button></div>
+    <div id="UniqueMessageBody_1" aria-label="Message body">Please settle the attached invoice today.
+      Questions? Write to billing@realco.example.
+      <a href="https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fpay-invoice.xyz%2F&amp;data=05">View invoice</a></div>
+  </div>
+</section>
+
+<section id="yahoo-fixture">
+  <div data-test-id="message-group-subject-text">Congratulations, you won</div>
+  <div data-test-id="message-view">
+    <div data-test-id="message-from"><span title="claims@lottery-intl.click">Lottery Board</span></div>
+    <div data-test-id="message-view-body-content">Claim your prize of $5,000 now.</div>
+  </div>
+</section>
+
+<script>
+  // Just enough extension API for the content scripts to load outside an extension.
+  globalThis.chrome = { runtime: { id: 'test', onMessage: { addListener() {} } } };
+</script>
+<script src="../src/shared/verdict.js"></script>
+<script src="../src/content/panel.js"></script>
+<script src="../src/content/adapters.js"></script>
+<script>
+  const results = [];
+  const eq = (name, got, want) => {
+    const ok = JSON.stringify(got) === JSON.stringify(want);
+    results.push(`${ok ? 'pass' : 'FAIL'}  ${name}${ok ? '' : `\n      got:  ${JSON.stringify(got)}\n      want: ${JSON.stringify(want)}`}`);
+  };
+  const read = (host) => ScamShieldAdapters.forHost(host).read();
+
+  try {
+    const g = read('mail.google.com');
+    eq('gmail sender', [g.email.from_name, g.email.from_address], ['PayPal Service', 'paypal.alerts.team@gmail.com']);
+    eq('gmail subject', g.email.subject, 'Your account has been limited');
+    eq('gmail links (deduped, http only)', g.email.links,
+      [{ text: 'www.paypal.com/signin', href: 'https://paypal-account-review.top/login' }]);
+    eq('gmail body', g.email.body.startsWith('We noticed unusual activity'), true);
+    eq('gmail key is stable', read('mail.google.com').key, g.key);
+
+    const o = read('outlook.office.com');
+    eq('outlook sender', [o.email.from_name, o.email.from_address], ['Accounts Payable', 'ap.dept.billing@outlook.com']);
+    eq('outlook subject', o.email.subject, 'Invoice 4471 overdue');
+    eq('outlook link kept wrapped (server unwraps)', o.email.links[0].href.includes('safelinks'), true);
+    eq('outlook.cloud.microsoft supported', !!ScamShieldAdapters.forHost('outlook.cloud.microsoft'), true);
+
+    const y = read('mail.yahoo.com');
+    eq('yahoo sender', [y.email.from_name, y.email.from_address], ['Lottery Board', 'claims@lottery-intl.click']);
+    eq('yahoo subject', y.email.subject, 'Congratulations, you won');
+
+    eq('other sites have no adapter', ScamShieldAdapters.forHost('example.com'), null);
+
+    const verdict = { risk_level: 'HIGH', risk_score: 0.93, scam_type: '<img src=x onerror=alert(1)>',
+      red_flags: [{ flag: 'x', evidence: '<b>bold</b>' }], recommended_action: 'Delete it.',
+      summary: 'Fake PayPal email.', signals: [], llm_used: true };
+    const html = ScamShieldVerdict.details(verdict);
+    eq('verdict text is escaped', html.includes('<img') || html.includes('<b>'), false);
+    eq('headline', ScamShieldVerdict.headline(verdict), 'Likely scam · 93%');
+    ScamShieldPanel.show({ verdict });
+    eq('panel mounts', !!document.querySelector('scam-shield-panel'), true);
+    ScamShieldPanel.hide();
+    eq('panel hides', !!document.querySelector('scam-shield-panel'), false);
+  } catch (e) {
+    results.push(`FAIL  threw: ${e.stack || e}`);
+  }
+  const failed = results.filter((r) => r.startsWith('FAIL')).length;
+  results.push(failed ? `${failed} FAILED` : 'ALL PASS');
+  document.getElementById('results').textContent = results.join('\n');
+  document.title = failed ? 'FAIL' : 'ALL PASS';
+</script>
+</body>
+</html>

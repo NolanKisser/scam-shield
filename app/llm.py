@@ -92,24 +92,32 @@ def parse_verdict(raw: str | None) -> LLMVerdict | None:
 async def judge(text: str, signals: list[Signal]) -> LLMVerdict | None:
     """Return the model's verdict, or None (caller falls back to rules-only scoring)."""
     prompt = _user_prompt(text, signals)
-    if settings.llm_provider == "openai":
-        return parse_verdict(await _openai_chat(
-            [{"role": "system", "content": SYSTEM + JSON_INSTRUCTIONS},
-             {"role": "user", "content": prompt}],
-            json_mode=True,
-        ))
-    return await _anthropic_judge(prompt)
+    try:
+        if settings.llm_provider == "openai":
+            return parse_verdict(await _openai_chat(
+                [{"role": "system", "content": SYSTEM + JSON_INSTRUCTIONS},
+                 {"role": "user", "content": prompt}],
+                json_mode=True,
+            ))
+        return await _anthropic_judge(prompt)
+    except Exception as e:  # e.g. no API key configured: answer with rules only
+        log.error("LLM judge unavailable, using rules only: %r", e)
+        return None
 
 
 async def transcribe_image(data: bytes, media_type: str) -> str:
     """OCR a screenshot of a message thread. Needs a vision-capable model; returns "" otherwise."""
     b64 = base64.standard_b64encode(data).decode()
-    if settings.llm_provider == "openai":
-        return (await _openai_chat([{"role": "user", "content": [
-            {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{b64}"}},
-            {"type": "text", "text": TRANSCRIBE_PROMPT},
-        ]}]) or "").strip()
-    return await _anthropic_transcribe(b64, media_type)
+    try:
+        if settings.llm_provider == "openai":
+            return (await _openai_chat([{"role": "user", "content": [
+                {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{b64}"}},
+                {"type": "text", "text": TRANSCRIBE_PROMPT},
+            ]}]) or "").strip()
+        return await _anthropic_transcribe(b64, media_type)
+    except Exception as e:
+        log.error("Screenshot transcription unavailable: %r", e)
+        return ""
 
 
 # ---------- Anthropic ----------

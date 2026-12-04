@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scam Shield</title>
+<link rel="stylesheet" href="../shared/page.css">
+</head>
+<body class="ss popup">
+  <h1><img src="../icons/icon-32.png" alt="" width="20" height="20"> Scam Shield</h1>
+  <button id="open-email">Check the open email</button>
+  <p class="muted small">Works in Gmail, Outlook and Yahoo Mail. On any other site, select text, right-click, and pick <em>Check with Scam Shield</em>.</p>
+  <form id="paste">
+    <label for="text" class="muted small">Or paste a suspicious email or message:</label>
+    <textarea id="text" rows="4"></textarea>
+    <button id="go" type="submit">Check pasted text</button>
+  </form>
+  <div id="out" role="status" aria-live="polite"></div>
+  <p class="footer small"><a href="#" id="settings">Settings</a> · <span id="server" class="muted"></span></p>
+  <script src="../shared/verdict.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

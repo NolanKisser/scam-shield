@@ -1,0 +1,34 @@
+name: Missed scam or false alarm
+description: Scam Shield got a verdict wrong
+labels: [detection]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        These reports are the most useful thing you can send: they become test cases.
+        **Redact personal details** (your name, address, account numbers, tracking codes) before pasting.
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What went wrong?
+      options: ["Missed a scam (said LOW)", "False alarm (flagged a real message)"]
+    validations:
+      required: true
+  - type: dropdown
+    id: channel
+    attributes:
+      label: Message type
+      options: [Email, Text message, Voicemail, Other]
+  - type: textarea
+    id: message
+    attributes:
+      label: The message (redacted)
+      description: For emails, include the sender name and address and the real link targets if you can.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: verdict
+    attributes:
+      label: What Scam Shield said
+      description: Risk level, score, and the red flags it listed.

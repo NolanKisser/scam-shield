@@ -1,0 +1,14 @@
+{
+  "name": "scam-shield-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Scam Shield browser extension for Chrome, Edge, Firefox and Safari",
+  "homepage": "https://github.com/NolanKisser/scam-shield",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "check": "node --check src/background.js && node --check src/content/adapters.js && node --check src/content/panel.js && node --check src/content/main.js && node --check src/shared/verdict.js && node --check src/popup/popup.js && node --check src/options/options.js",
+    "icons": "python scripts/make_icons.py"
+  }
+}

@@ -2,8 +2,9 @@
 from __future__ import annotations
 
 from . import collectors, llm
-from .extract import extract
-from .models import LLMVerdict, RedFlag, Signal, Verdict
+from .collectors import email_checks
+from .extract import extract, extract_email
+from .models import EmailMessage, Extracted, LLMVerdict, RedFlag, Signal, Verdict
 
 LLM_WEIGHT = 0.6  # share of the final score from Claude when it's available
 
@@ -27,9 +28,10 @@ def level(score: float) -> str:
     return "HIGH" if score >= 0.7 else "MEDIUM" if score >= 0.4 else "LOW"
 
 
-async def analyze(text: str, use_llm: bool = True) -> Verdict:
-    ex = extract(text)
-    signals = await collectors.collect(ex)
+async def analyze(text: str, use_llm: bool = True, *, ex: Extracted | None = None,
+                  extra: list[Signal] | None = None) -> Verdict:
+    ex = ex or extract(text)
+    signals = (extra or []) + await collectors.collect(ex)
     v = await llm.judge(text, signals) if use_llm else None
     score = blend(signals, v)
 
@@ -48,3 +50,9 @@ async def analyze(text: str, use_llm: bool = True) -> Verdict:
         recommended_action=action, summary=summary, signals=signals, extracted=ex,
         llm_used=v is not None,
     )
+
+
+async def analyze_email(msg: EmailMessage, use_llm: bool = True) -> Verdict:
+    """Same pipeline, plus sender/reply-to/link checks that only make sense for email."""
+    ex = extract_email(msg)
+    return await analyze(ex.text, use_llm, ex=ex, extra=email_checks.check(msg))

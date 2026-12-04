@@ -11,6 +11,24 @@ class Channel(str, Enum):
     VOICEMAIL = "voicemail"
     WEB = "web"
     SCREENSHOT = "screenshot"
+    EMAIL = "email"
+
+
+class EmailLink(BaseModel):
+    text: str = ""  # what the reader sees
+    href: str  # where it actually goes
+
+
+class EmailMessage(BaseModel):
+    """An email as read from a webmail page by the browser extension."""
+
+    from_name: str = ""
+    from_address: str = ""
+    reply_to: str = ""
+    subject: str = ""
+    body: str = ""
+    links: list[EmailLink] = Field(default_factory=list, max_length=500)
+    source: str = ""  # e.g. "gmail", "outlook", "selection"
 
 
 class Extracted(BaseModel):

@@ -48,7 +48,13 @@ const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>'
 f.addEventListener('submit', async e => {
   e.preventDefault(); go.disabled = true; out.innerHTML = '<p class="muted">Checking…</p>';
   try {
-    const r = await fetch('/api/check', { method:'POST', body:new FormData(f) });
+    const send = () => fetch('/api/check', { method:'POST', body:new FormData(f),
+      headers: localStorage.apiToken ? { Authorization: 'Bearer ' + localStorage.apiToken } : {} });
+    let r = await send();
+    if (r.status === 401) {  // server has API_TOKEN set
+      const t = prompt('This Scam Shield server needs its access token:');
+      if (t) { localStorage.apiToken = t.trim(); r = await send(); }
+    }
     const v = await r.json();
     if (!r.ok) throw new Error(v.detail || r.statusText);
     out.innerHTML = `<div class="card">

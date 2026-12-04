@@ -1,13 +1,28 @@
 # Scam Shield
 
+[![CI](https://github.com/NolanKisser/scam-shield/actions/workflows/ci.yml/badge.svg)](https://github.com/NolanKisser/scam-shield/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 <picture>
   <source media="(max-width: 700px)" srcset="docs/hero-mobile.svg">
   <img src="docs/hero.svg" alt="Scam Shield: a phone shows a fake E-ZPass toll text with a &quot;Possible scam, HIGH RISK 93%&quot; warning on top" width="100%">
 </picture>
 
-Forward a suspicious text, voicemail or screenshot, or let the Android app check texts from unknown
-numbers automatically, and get an evidence-backed scam verdict in seconds. Linked "guardians" (e.g. an
-adult child) get alerted when a protected relative receives a likely scam.
+Open-source scam and phishing detection for email, texts and voicemail. Open an email in Gmail,
+Outlook or Yahoo Mail and the browser extension tells you if it's a likely scam and why. Or forward a
+suspicious text, voicemail or screenshot, or let the Android app check texts from unknown numbers
+automatically. Linked "guardians" (e.g. an adult child) get alerted when a protected relative
+receives a likely scam.
+
+| Where | How |
+|---|---|
+| **Email** in Chrome, Edge, Brave, Opera, Firefox, Safari | [Browser extension](#browser-extension-email-extension) |
+| Any message, pasted or as a screenshot | Web page at `http://localhost:8000` |
+| Texts on Android | [Android app](#android-app-automatic-checks-mobile) |
+| Texts and voicemails on any phone | [Forward to a Twilio number](#twilio-setup) |
+
+Everything is self-hosted: you run the server, choose the AI model (or none), and nothing goes
+anywhere else. See [PRIVACY.md](PRIVACY.md).
 
 ## How it works
 
@@ -22,7 +37,10 @@ adult child) get alerted when a protected relative receives a likely scam.
 </picture>
 
 - **Collectors** (`app/collectors/`) produce `Signal`s with a weight; hard evidence (blocklist hit, lookalike
-  brand domain, domain < 30 days old) also sets a *floor* the final score can't drop below.
+  brand domain, domain < 30 days old) also sets a *floor* the final score can't drop below. Emails also
+  get sender checks (`email_checks.py`): a brand display name sent from another domain or a free
+  Gmail/Outlook account, replies routed to a free account, and links whose text shows one site but go
+  to another (Outlook Safe Links and Google redirects are unwrapped first).
 - **Claude** (`app/llm.py`) gets the message as untrusted data plus the evidence, and returns a structured
   `LLMVerdict` (score, scam type, red flags, advice). Server-side refusal fallback is enabled. Any other
   model can stand in for Claude; see [Use any model](#use-any-model).
@@ -32,12 +50,25 @@ adult child) get alerted when a protected relative receives a likely scam.
 ## Run it
 
 ```bash
-python -m venv .venv && .venv/Scripts/pip install -r requirements.txt   # (bin/ on macOS/Linux)
+python -m venv .venv && .venv/Scripts/pip install -r requirements-dev.txt   # (bin/ on macOS/Linux)
 cp .env.example .env        # add ANTHROPIC_API_KEY (or run `ant auth login`)
 .venv/Scripts/uvicorn app.main:app --reload
 # open http://localhost:8000
 .venv/Scripts/python -m pytest       # offline tests
 ```
+
+Without any model key it still works, using the rules and evidence checks only.
+
+Or with Docker:
+
+```bash
+docker build -t scam-shield .
+docker run -p 8000:8000 --env-file .env scam-shield
+```
+
+**Running it for someone else** (say, your parents' laptops): put it on a server with HTTPS (a reverse
+proxy, or a tunnel like Cloudflare Tunnel or ngrok), set `API_TOKEN` in `.env`, and enter the same
+token in the extension's settings. Every `/api/*` call then needs it.
 
 ## Use any model
 
@@ -63,10 +94,51 @@ The old `CLAUDE_MODEL` / `CLAUDE_EFFORT` variables still work.
 
 | Route | Used by |
 |---|---|
-| `POST /api/check` (form: `text`, optional `image`) | Web page |
+| `POST /api/check` (form: `text`, optional `image`) | Web page, extension (pasted or selected text) |
+| `POST /api/email/check` (JSON: `from_name`, `from_address`, `reply_to`, `subject`, `body`, `links: [{text, href}]`) | Browser extension |
 | `POST /api/device/check` (JSON: `sender`, `body`, `owner`) | Phone app, automatic checks |
 | `POST /twilio/sms` | Twilio "A message comes in" webhook |
 | `POST /twilio/voice` → `/twilio/transcription` | Twilio voice webhook (record + transcribe) |
+
+When `API_TOKEN` is set, `/api/*` routes need `Authorization: Bearer <token>`. The phone app can't
+send a token yet, so leave `API_TOKEN` unset if you use it.
+
+## Browser extension (email): `extension/`
+
+One codebase for every major browser (Manifest V3, plain JavaScript, no dependencies). When you open
+an email in **Gmail, Outlook (outlook.com and Microsoft 365) or Yahoo/AOL Mail**, a small panel offers
+to check it, or checks it automatically if you turn that on, and shows the verdict, the red flags and
+what to do. The toolbar icon shows `!` for a likely scam. On any other site, select text, right-click,
+and pick **Check with Scam Shield**; the toolbar popup also takes pasted text.
+
+```bash
+cd extension
+npm run build      # Node 18+; writes dist/chrome, dist/firefox, dist/safari
+```
+
+| Browser | Install the build |
+|---|---|
+| Chrome, Edge, Brave, Opera, Vivaldi | `chrome://extensions` (or `edge://extensions`), turn on Developer mode, **Load unpacked**, pick `extension/dist/chrome` |
+| Firefox (128+) | `about:debugging#/runtime/this-firefox`, **Load Temporary Add-on**, pick `extension/dist/firefox/manifest.json` |
+| Safari (macOS 13.3+ / iOS 16.4+) | On a Mac with Xcode: `xcrun safari-web-extension-converter extension/dist/safari --app-name "Scam Shield"`, run the app from Xcode, then enable it in Safari > Settings > Extensions (turn on Develop > Allow Unsigned Extensions for local builds) |
+
+Then open the extension's settings, set the server address (default `http://localhost:8000`) and
+token if any, and press **Test connection**.
+
+How it fits together:
+
+- `src/content/adapters.js` reads the open email from each webmail site's page. Their markup changes
+  without notice, so this is the part most likely to need fixes; `test/adapters.html` holds fixtures.
+- `src/content/panel.js` draws the result in a closed shadow root, so the page can't restyle or read it.
+- `src/background.js` is the only part that talks to the server. The server accepts browser-extension
+  origins through CORS, so the extension needs no permission to access arbitrary sites.
+- Permissions: the mail sites above, `storage` (settings), `contextMenus`, and `activeTab` +
+  `scripting` (to show a result on the page you right-clicked).
+
+Publishing to the Chrome Web Store, Edge Add-ons, Firefox Add-ons (AMO) and the Mac App Store needs a
+developer account for each; the zips from the [release workflow](.github/workflows/release.yml) are
+ready to upload, with [PRIVACY.md](PRIVACY.md) as the privacy policy. A store build should point at a
+server you run, or ask users to run their own.
 
 ## Twilio setup
 
@@ -103,12 +175,30 @@ that isn't in its contacts.
 
 iOS can't read texts, so iPhone users use the forward-to-number flow.
 
-## TODO
+## Roadmap
 
+Good places to start contributing are marked with *.
+
+- \* Adapters for more mail sites: Proton Mail, iCloud Mail, Zoho, Fastmail, GMX
+- \* More brands and their real domains in `app/collectors/lookalike.py`
+- Read SPF/DKIM/DMARC results ("Show original" in Gmail, message headers in Outlook) as signals
+- Attachment checks (HTML attachments, password-protected zips, invoices with QR codes)
+- Proper public-suffix handling (`tldextract`) in `registrable_domain`
+- Access token in the Android app; per-install tokens and rate limiting
 - Persist reports in Postgres + pgvector; similarity search against known scams
 - Phone-number intelligence (VoIP / carrier lookup)
-- Device auth + rate limiting on `/api/device/check`
 - Evaluate on `data/demo_messages.jsonl` + a larger labeled set; report accuracy / false-positive rate
+- Translations of the extension and verdicts
+
+## Contributing
+
+Issues and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md); report
+security problems privately as described in [SECURITY.md](SECURITY.md). Please follow the
+[code of conduct](CODE_OF_CONDUCT.md).
+
+## License
+
+[MIT](LICENSE). The Geist font used in the diagrams is under the SIL Open Font License (`docs/fonts/OFL.txt`).
 
 ## Diagrams
 
