@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest -q   # offline: network and LLM calls are stubbed
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Syntax check and build
+        working-directory: extension
+        run: npm run check && npm run build
+      - name: Adapter tests (headless Chrome)
+        run: |
+          google-chrome --headless=new --no-sandbox --disable-gpu --allow-file-access-from-files \
+            --dump-dom "file://$PWD/extension/test/adapters.html" > results.html
+          sed -n '/<pre id="results">/,/<\/pre>/p' results.html
+          grep -q "ALL PASS" results.html
+      - name: Zip builds
+        working-directory: extension/dist
+        run: for b in chrome firefox safari; do (cd $b && zip -qr ../../scam-shield-$b.zip .); done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extension-builds
+          path: extension/scam-shield-*.zip
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t scam-shield .

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scam Shield settings</title>
+<link rel="stylesheet" href="../shared/page.css">
+</head>
+<body class="ss options">
+  <h1><img src="../icons/icon-32.png" alt="" width="24" height="24"> Scam Shield settings</h1>
+  <form id="f">
+    <label for="serverUrl">Server address</label>
+    <input id="serverUrl" type="url" required placeholder="http://localhost:8000">
+    <p class="muted small">The Scam Shield server that checks emails. Run your own (see the README) or use one someone you trust runs for you.</p>
+
+    <label for="apiToken">Access token (if the server has one)</label>
+    <input id="apiToken" type="password" autocomplete="off">
+
+    <label class="check"><input id="autoCheck" type="checkbox"> Check every email I open automatically</label>
+    <p class="muted small">Off: a "Check it" button appears on each email and nothing is sent until you press it.
+      On: each email you open in Gmail, Outlook or Yahoo Mail is sent to the server above, and from there to the AI model it uses.</p>
+
+    <div class="row">
+      <button type="submit">Save</button>
+      <button type="button" id="test" class="secondary">Test connection</button>
+      <span id="status" role="status"></span>
+    </div>
+  </form>
+  <script src="options.js"></script>
+</body>
+</html>

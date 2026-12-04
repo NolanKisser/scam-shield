@@ -1,10 +1,12 @@
-"""FastAPI entry point: web API + Twilio SMS/voice webhooks."""
+"""FastAPI entry point: web API, browser-extension email API, Twilio SMS/voice webhooks."""
 from __future__ import annotations
 
+import hmac
 import logging
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
 from twilio.request_validator import RequestValidator
@@ -13,12 +15,30 @@ from twilio.twiml.voice_response import VoiceResponse
 
 from . import llm, notify, pipeline
 from .config import settings
-from .models import Verdict
+from .models import EmailMessage, Verdict
 
 logging.basicConfig(level=logging.INFO)
 app = FastAPI(title="Scam Shield")
 STATIC = Path(__file__).resolve().parent.parent / "static"
 MAX_IMAGE_BYTES = 5 * 1024 * 1024
+
+# The browser extension calls the API from its own origin; webmail pages never call it directly.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origin_regex=r"^(chrome-extension|moz-extension|safari-web-extension)://[\w.-]+$",
+    allow_origins=[o.strip() for o in settings.cors_origins.split(",") if o.strip()],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
+)
+
+
+def require_token(request: Request) -> None:
+    """If API_TOKEN is set, every /api/* call must send it as a Bearer token."""
+    if not settings.api_token:
+        return
+    sent = request.headers.get("Authorization", "").removeprefix("Bearer ").strip()
+    if not hmac.compare_digest(sent.encode(), settings.api_token.encode()):
+        raise HTTPException(401, "Missing or wrong API token")
 
 
 @app.get("/")
@@ -28,12 +48,12 @@ def index() -> FileResponse:
 
 @app.get("/health")
 def health() -> dict:
-    return {"ok": True}
+    return {"ok": True, "auth_required": bool(settings.api_token)}
 
 
 # ---------- Web API ----------
 
-@app.post("/api/check", response_model=Verdict)
+@app.post("/api/check", response_model=Verdict, dependencies=[Depends(require_token)])
 async def check(text: str = Form(""), image: UploadFile | None = File(None)) -> Verdict:
     if image is not None and image.filename:
         if image.content_type not in {"image/png", "image/jpeg", "image/webp", "image/gif"}:
@@ -62,9 +82,9 @@ class DeviceVerdict(BaseModel):
     guardian_alerted: bool
 
 
-@app.post("/api/device/check", response_model=DeviceVerdict)
+@app.post("/api/device/check", response_model=DeviceVerdict, dependencies=[Depends(require_token)])
 async def device_check(msg: DeviceMessage) -> DeviceVerdict:
-    # TODO before shipping: authenticate devices (per-install token) and rate-limit.
+    # TODO: per-install tokens and rate limiting (API_TOKEN is one shared secret).
     v = await pipeline.analyze(f"[From {msg.sender}]\n{msg.body}")
     alerted = notify.maybe_alert_guardian(msg.owner, v) if msg.owner else False
     return DeviceVerdict(
@@ -73,6 +93,14 @@ async def device_check(msg: DeviceMessage) -> DeviceVerdict:
         notification_text=notify.format_reply(v, simple=notify.is_protected(msg.owner)),
         guardian_alerted=alerted,
     )
+
+
+@app.post("/api/email/check", response_model=Verdict, dependencies=[Depends(require_token)])
+async def email_check(msg: EmailMessage) -> Verdict:
+    """Used by the browser extension for the email open in Gmail, Outlook, Yahoo, ..."""
+    if not (msg.body.strip() or msg.subject.strip() or msg.links):
+        raise HTTPException(400, "The email is empty")
+    return await pipeline.analyze_email(msg)
 
 
 # ---------- Twilio ----------

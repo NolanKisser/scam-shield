@@ -64,3 +64,12 @@ async def test_openai_compatible_failure_falls_back(monkeypatch, openai_server):
     monkeypatch.setattr(llm, "_http", lambda: httpx.AsyncClient(
         transport=httpx.MockTransport(lambda r: httpx.Response(500, text="boom"))))
     assert await llm.judge("hi", []) is None
+
+
+async def test_missing_api_key_falls_back_to_rules(monkeypatch):
+    """With no key configured the SDK raises TypeError; the judge must return None, not crash."""
+    async def no_auth(prompt):
+        raise TypeError("Could not resolve authentication method")
+    monkeypatch.setattr(settings, "llm_provider", "anthropic")
+    monkeypatch.setattr(llm, "_anthropic_judge", no_auth)
+    assert await llm.judge("hello", []) is None

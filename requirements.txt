@@ -1,9 +1,10 @@
 fastapi
+# FastAPI 0.162's built-in telemetry breaks with opentelemetry-api 1.46 (get_logger TypeError
+# on every request). Drop this pin once FastAPI supports it.
+opentelemetry-api<1.46
 uvicorn[standard]
 httpx
 anthropic>=2.11
 twilio
 python-multipart
 pydantic-settings
-pytest
-pytest-asyncio

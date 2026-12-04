@@ -13,6 +13,22 @@ BRANDS: dict[str, set[str]] = {
     "zelle": {"zellepay.com"}, "coinbase": {"coinbase.com"}, "microsoft": {"microsoft.com"}, "google": {"google.com"},
 }
 
+# Other domains the same brands genuinely use (mostly for sending email).
+ALSO_OFFICIAL: dict[str, set[str]] = {
+    "amazon": {"amazon.co.uk", "amazon.ca", "amazon.de", "amazonses.com"},
+    "apple": {"icloud.com", "itunes.com"},
+    "microsoft": {"office.com", "microsoftonline.com", "outlook.com", "live.com"},
+    "google": {"googlemail.com", "youtube.com", "gmail.com"},
+    "paypal": {"paypal.co.uk", "xoom.com"},
+    "chase": {"jpmorgan.com"},
+    "irs": {"treasury.gov"},
+}
+
+
+def official_domains(brand: str) -> set[str]:
+    return BRANDS.get(brand, set()) | ALSO_OFFICIAL.get(brand, set())
+
+
 _HOMOGLYPHS = str.maketrans({"0": "o", "1": "l", "3": "e", "5": "s", "@": "a", "$": "s"})
 
 
@@ -31,7 +47,8 @@ def check(ex: Extracted) -> list[Signal]:
     for domain in ex.domains:
         label = domain.split(".")[0]
         normalized = label.translate(_HOMOGLYPHS).replace("-", "")
-        for brand, real in BRANDS.items():
+        for brand in BRANDS:
+            real = official_domains(brand)
             if domain in real:
                 break  # it's the genuine site
             contains = brand in normalized and len(brand) >= 4

@@ -36,6 +36,13 @@ class Settings(BaseSettings):
 
     collector_timeout_s: float = 2.0
 
+    # Shared secret for /api/*. Set it on any server reachable from the internet; clients
+    # (browser extension, phone app, web page) send it as "Authorization: Bearer <token>".
+    api_token: str = ""
+    # Extra browser origins allowed to call the API (comma-separated). Browser extensions
+    # (chrome-extension://, moz-extension://, safari-web-extension://) are always allowed.
+    cors_origins: str = ""
+
     @property
     def model(self) -> str:
         return self.llm_model or DEFAULT_MODELS.get(self.llm_provider, "")

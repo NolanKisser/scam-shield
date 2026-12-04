@@ -1,0 +1,38 @@
+/* Popup and settings page. Colors come from shared/verdict.js's .ss variables, repeated here
+   because extension pages don't load that stylesheet string. */
+.ss { --bg:#fff; --fg:#1d1d1f; --muted:#6b6b70; --line:#e3e3e0; --accent:#1f4fd1; --on-accent:#fff;
+  --HIGH:#c62828; --MEDIUM:#b26a00; --LOW:#2e7d32; }
+@media (prefers-color-scheme: dark) {
+  .ss { --bg:#1e1e22; --fg:#ececee; --muted:#9a9aa2; --line:#33333a; --accent:#7aa2ff; --on-accent:#0d1430;
+    --HIGH:#ef5350; --MEDIUM:#ffb74d; --LOW:#66bb6a; }
+}
+* { box-sizing: border-box; }
+body.ss { margin: 0; padding: 14px 16px; background: var(--bg); color: var(--fg);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body.popup { width: 360px; }
+body.options { max-width: 560px; margin: 0 auto; padding: 28px 20px; }
+h1 { display: flex; align-items: center; gap: 8px; font-size: 17px; margin: 0 0 12px; }
+body.options h1 { font-size: 22px; }
+p { margin: 8px 0; }
+ul { margin: 8px 0; padding-left: 20px; }
+a { color: var(--accent); }
+label { display: block; margin: 14px 0 4px; font-weight: 600; }
+label.check { display: flex; gap: 8px; align-items: center; margin-top: 18px; }
+input[type=url], input[type=password], textarea { width: 100%; padding: 8px 10px; font: inherit; color: inherit;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 8px; }
+textarea { resize: vertical; margin-bottom: 8px; }
+button { font: inherit; font-weight: 600; border: 0; border-radius: 8px; padding: 8px 14px;
+  background: var(--accent); color: var(--on-accent); cursor: pointer; }
+button.secondary { background: none; color: var(--accent); border: 1px solid var(--line); }
+button:disabled { opacity: .6; cursor: wait; }
+#open-email { width: 100%; padding: 10px; }
+.row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 18px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.summary { font-weight: 600; }
+.level { font-size: 17px; font-weight: 700; }
+.HIGH { color: var(--HIGH); } .MEDIUM { color: var(--MEDIUM); } .LOW { color: var(--LOW); }
+.error { color: var(--HIGH); }
+.ok { color: var(--LOW); }
+.result { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 4px; }
+.footer { margin-top: 14px; border-top: 1px solid var(--line); padding-top: 8px; }
